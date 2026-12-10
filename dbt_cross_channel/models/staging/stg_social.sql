@@ -40,7 +40,7 @@ select
     total_followers,
     avg_watch_time_seconds,
     completion_rate_pct,
-    peak_retention_pct,
+    midpoint_retention_pct,
 
     -- GA4-specific (null)
     cast(null as int64)             as website_users,

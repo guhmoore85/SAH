@@ -61,9 +61,9 @@ models:
       - name: avg_watch_time_seconds
         description: Social video only
       - name: completion_rate_pct
-        description: Social video only
-      - name: peak_retention_pct
-        description: Social video only
+        description: Social video only. % of views that watched the whole video (TikTok only today)
+      - name: midpoint_retention_pct
+        description: Social video only. % of viewers still watching at the video's halfway point (TikTok only today)
       - name: website_users
         description: GA4 only
       - name: website_new_users
