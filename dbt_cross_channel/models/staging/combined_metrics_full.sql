@@ -1,5 +1,5 @@
 -- Replaces the deleted BigQuery scheduled query that built social_media.combined_metrics_full.
--- Unions Fivetran Facebook and Instagram source tables into a single social metrics table.
+-- Unions Fivetran Facebook, Instagram and TikTok source tables into a single social metrics table.
 
 {{ config(materialized='table') }}
 
@@ -36,6 +36,8 @@ with facebook as (
         cast(video_view_time as float64)                as video_view_time,
         cast(video_views_10s as int64)                  as video_views_10s,
         cast(video_views_15s as int64)                  as video_views_15s,
+        cast(null as float64)                           as video_completion_rate_pct,
+        cast(null as float64)                           as video_midpoint_retention_pct,
 
         cast(is_most_recent_record as bool)             as is_most_recent_record,
         source_relation
@@ -81,6 +83,8 @@ instagram as (
         cast(null as float64)                           as video_view_time,
         cast(null as int64)                             as video_views_10s,
         cast(null as int64)                             as video_views_15s,
+        cast(null as float64)                           as video_completion_rate_pct,
+        cast(null as float64)                           as video_midpoint_retention_pct,
 
         cast(null as bool)                              as is_most_recent_record,
         source_relation
@@ -89,6 +93,39 @@ instagram as (
     -- which is stuck ~5 months behind; stg_instagram_raw builds the same shape
     -- directly from the raw (and current) synced tables instead.
     from {{ ref('stg_instagram_raw') }}
+),
+
+tiktok_retention as (
+    -- video_view_retention is TikTok's per-video retention curve: one row per
+    -- point on the video's timeline (`second`) with the share of viewers still
+    -- watching (`percentage`). TikTok's other percentage columns are fractions;
+    -- the max() check keeps this right if the curve arrives as 0-100 instead.
+    select
+        video_id,
+        second,
+        percentage,
+        max(percentage) over (partition by video_id)    as max_percentage
+    from {{ source('tiktok_organic_app', 'video_view_retention') }}
+    where coalesce(_fivetran_deleted, false) = false
+),
+
+tiktok_midpoint_retention as (
+    -- % of viewers still watching at the halfway point: the last curve point
+    -- at or before video_duration / 2
+    select
+        r.video_id,
+        case
+            when r.max_percentage > 1 then r.percentage
+            else r.percentage * 100
+        end                                             as midpoint_retention_pct
+    from tiktok_retention as r
+    inner join {{ source('tiktok_organic_app', 'video') }} as v
+        on v.id = r.video_id
+    where r.second <= v.video_duration / 2
+    qualify row_number() over (
+        partition by r.video_id
+        order by r.second desc
+    ) = 1
 ),
 
 tiktok as (
@@ -121,11 +158,16 @@ tiktok as (
         cast(total_time_watched as float64)             as video_view_time,
         cast(null as int64)                             as video_views_10s,
         cast(null as int64)                             as video_views_15s,
+        -- full_video_watched_rate is a fraction (0.0024 = 0.24%)
+        cast(full_video_watched_rate as float64) * 100  as video_completion_rate_pct,
+        m.midpoint_retention_pct                        as video_midpoint_retention_pct,
 
         cast(null as bool)                              as is_most_recent_record,
         cast(null as string)                            as source_relation
 
     from {{ source('tiktok_organic_app', 'video') }}
+    left join tiktok_midpoint_retention as m
+        on m.video_id = id
     where coalesce(_fivetran_deleted, false) = false
 ),
 
@@ -179,8 +221,8 @@ enriched as (
 
         -- Video specific
         video_avg_time_watched                          as avg_watch_time_seconds,
-        cast(null as float64)                           as completion_rate_pct,
-        cast(null as float64)                           as peak_retention_pct,
+        video_completion_rate_pct                       as completion_rate_pct,
+        video_midpoint_retention_pct                    as midpoint_retention_pct,
 
         -- Follower metrics (not available at post level from Fivetran)
         cast(null as int64)                             as new_followers,

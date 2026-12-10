@@ -45,6 +45,8 @@ sources:
     tables:
       - name: video
         description: Raw Fivetran-synced TikTok videos with engagement metrics (one row per video)
+      - name: video_view_retention
+        description: Raw Fivetran-synced TikTok retention curve (one row per video per point in the video, with the share of viewers still watching)
       - name: profile
         description: Raw Fivetran-synced TikTok account profile (follower counts, etc.)
 

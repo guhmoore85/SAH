@@ -45,7 +45,7 @@ select
     cast(null as int64)             as total_followers,
     cast(null as float64)           as avg_watch_time_seconds,
     cast(null as float64)           as completion_rate_pct,
-    cast(null as float64)           as peak_retention_pct,
+    cast(null as float64)           as midpoint_retention_pct,
 
     -- GA4-specific (null)
     cast(null as int64)             as website_users,
